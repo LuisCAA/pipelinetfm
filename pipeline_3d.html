@@ -1,0 +1,435 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pipeline TFE 3D - Gestión Completa</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body {
+            background-color: #0f172a;
+            color: #f1f5f9;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            overflow-x: hidden;
+        }
+        .flow-container {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 40px 20px;
+        }
+        .phase-section {
+            width: 100%;
+            max-width: 1100px;
+            margin-bottom: 50px;
+            border: 1px solid #334155;
+            border-radius: 16px;
+            padding: 30px;
+            background: rgba(30, 41, 59, 0.4);
+            position: relative;
+        }
+        .node {
+            background: #1e293b;
+            border: 2px solid #334155;
+            border-radius: 12px;
+            padding: 16px;
+            text-align: left;
+            transition: all 0.3s ease;
+            position: relative;
+            cursor: pointer;
+            min-height: 160px;
+            display: flex;
+            flex-direction: column;
+        }
+        .node:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 10px 20px rgba(0, 0, 0, 0.4);
+        }
+        .status-not-started { border-color: #f97316 !important; }
+        .status-in-progress { border-color: #eab308 !important; }
+        .status-completed { border-color: #22c55e !important; }
+
+        .week-tag {
+            background: #334155;
+            color: #94a3b8;
+            font-size: 0.65rem;
+            padding: 2px 8px;
+            border-radius: 4px;
+            display: inline-block;
+            margin-bottom: 8px;
+            font-weight: bold;
+            width: fit-content;
+        }
+        .responsible-tag {
+            margin-top: auto;
+            padding-top: 8px;
+            border-top: 1px solid #334155;
+            font-size: 0.65rem;
+            color: #3b82f6;
+            font-weight: bold;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 4px;
+        }
+        .status-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            display: inline-block;
+            margin-right: 5px;
+        }
+        .dot-not-started { background-color: #f97316; }
+        .dot-in-progress { background-color: #eab308; }
+        .dot-completed { background-color: #22c55e; }
+
+        .file-link-btn {
+            background: #334155;
+            color: white;
+            padding: 2px 6px;
+            border-radius: 4px;
+            font-size: 0.6rem;
+            text-decoration: none;
+            border: 1px solid transparent;
+        }
+        .file-link-btn:hover { background: #475569; }
+
+        .delivery-indicator {
+            position: absolute;
+            top: -10px;
+            right: -10px;
+            background: #ef4444;
+            color: white;
+            font-size: 0.6rem;
+            font-weight: bold;
+            padding: 3px 6px;
+            border-radius: 4px;
+            z-index: 20;
+        }
+        .phase-label {
+            position: absolute;
+            top: -15px;
+            left: 25px;
+            padding: 4px 20px;
+            border-radius: 20px;
+            font-size: 0.8rem;
+            font-weight: bold;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+        .grid-layout {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+            gap: 20px;
+            width: 100%;
+        }
+        .add-task-btn {
+            border: 2px dashed #334155;
+            border-radius: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: #475569;
+            transition: all 0.2s;
+            min-height: 160px;
+            cursor: pointer;
+        }
+        #editor-panel {
+            position: fixed;
+            right: -450px;
+            top: 0;
+            width: 400px;
+            height: 100%;
+            background: #0f172a;
+            box-shadow: -10px 0 30px rgba(0,0,0,0.5);
+            z-index: 100;
+            transition: right 0.3s ease;
+            padding: 25px;
+            border-left: 1px solid #334155;
+        }
+        #editor-panel.active {
+            right: 0;
+        }
+        .loading-overlay {
+            position: fixed;
+            inset: 0;
+            background: rgba(15, 23, 42, 0.8);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 1000;
+        }
+        .hidden-section { display: none; }
+    </style>
+</head>
+<body>
+
+<div id="loader" class="loading-overlay">
+    <div class="text-blue-400 font-bold animate-pulse text-center">
+        <p>Sincronizando pipeline...</p>
+    </div>
+</div>
+
+<div class="flow-container">
+    <header class="text-center mb-12">
+        <h1 class="text-4xl font-black mb-3 bg-clip-text text-transparent bg-gradient-to-r from-blue-400 via-emerald-400 to-purple-500">
+            GESTOR DE PIPELINE 3D
+        </h1>
+        <div class="flex justify-center items-center gap-4 mb-4">
+            <button id="btn-toggle-trash" class="bg-slate-800 hover:bg-slate-700 text-slate-400 text-xs py-2 px-4 rounded-full border border-slate-700 transition-all flex items-center gap-2">
+                <span>🗑️</span> <span id="trash-btn-text">Ver Papelera</span>
+            </button>
+        </div>
+        <p id="user-display" class="text-slate-500 text-[10px]"></p>
+    </header>
+
+    <div class="phase-section border-slate-700">
+        <div class="phase-label bg-blue-600">Fase 1: Pre-Producción</div>
+        <div class="grid-layout" id="grid-pre">
+            <div class="add-task-btn" id="btn-add-pre"><span class="text-2xl">+</span></div>
+        </div>
+    </div>
+
+    <div class="phase-section border-slate-700">
+        <div class="phase-label bg-emerald-600">Fase 2: Producción</div>
+        <div class="grid-layout" id="grid-prod">
+            <div class="add-task-btn" id="btn-add-prod"><span class="text-2xl">+</span></div>
+        </div>
+    </div>
+
+    <div class="phase-section border-slate-700">
+        <div class="phase-label bg-purple-600">Fase 3: Post-Producción</div>
+        <div class="grid-layout" id="grid-post">
+            <div class="add-task-btn" id="btn-add-post"><span class="text-2xl">+</span></div>
+        </div>
+    </div>
+
+    <div id="section-trash" class="phase-section border-red-900/30 hidden-section">
+        <div class="phase-label bg-red-900 text-white">Papelera / Descartados</div>
+        <div class="grid-layout" id="grid-trash"></div>
+    </div>
+</div>
+
+<div id="editor-panel">
+    <div class="flex justify-between items-center mb-6 border-b border-slate-700 pb-4">
+        <h2 class="text-lg font-bold text-white">Configurar Tarea</h2>
+        <button id="btn-close-editor" class="text-slate-500 hover:text-white text-xl">×</button>
+    </div>
+    
+    <div class="space-y-4 overflow-y-auto max-h-[calc(100vh-120px)] pr-2">
+        <input type="hidden" id="edit-id">
+        <div>
+            <label class="block text-[0.6rem] text-slate-500 uppercase font-black mb-1">Título de la Tarea</label>
+            <input type="text" id="edit-title" class="w-full bg-slate-800 border border-slate-700 rounded-lg p-3 text-sm focus:border-blue-500 outline-none">
+        </div>
+        <div>
+            <label class="block text-[0.6rem] text-slate-500 uppercase font-black mb-1">Fase Actual</label>
+            <select id="edit-phase" class="w-full bg-slate-800 border border-slate-700 rounded-lg p-3 text-sm focus:border-blue-500 outline-none">
+                <option value="pre">Fase 1: Pre-Producción</option>
+                <option value="prod">Fase 2: Producción</option>
+                <option value="post">Fase 3: Post-Producción</option>
+                <option value="trash">🗑️ Papelera</option>
+            </select>
+        </div>
+        <div>
+            <label class="block text-[0.6rem] text-slate-500 uppercase font-black mb-1">Estado</label>
+            <select id="edit-status" class="w-full bg-slate-800 border border-slate-700 rounded-lg p-3 text-sm focus:border-blue-500 outline-none">
+                <option value="not-started">🟠 No empezado</option>
+                <option value="in-progress">🟡 En proceso</option>
+                <option value="completed">🟢 Realizada</option>
+            </select>
+        </div>
+        <div>
+            <label class="block text-[0.6rem] text-slate-500 uppercase font-black mb-1">Responsable</label>
+            <select id="edit-responsible-select" class="w-full bg-slate-800 border border-slate-700 rounded-lg p-3 text-sm outline-none">
+                <option value="Todo el Grupo">Todo el Grupo</option>
+                <option value="Ana María Muñoz Buitrago">Ana María Muñoz Buitrago</option>
+                <option value="Daniela Salvatierra Morales">Daniela Salvatierra Morales</option>
+                <option value="Gabriela María Baldalla Santana">Gabriela María Baldalla Santana</option>
+                <option value="Luis Fernando Carreño Araque">Luis Fernando Carreño Araque</option>
+                <option value="custom">Otro...</option>
+            </select>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+            <div>
+                <label class="block text-[0.6rem] text-slate-500 uppercase font-black mb-1">Semanas</label>
+                <input type="text" id="edit-weeks" placeholder="Ej: 1-2" class="w-full bg-slate-800 border border-slate-700 rounded-lg p-3 text-sm outline-none">
+            </div>
+            <div class="flex items-end pb-3">
+                <label class="flex items-center space-x-2 cursor-pointer">
+                    <input type="checkbox" id="edit-is-delivery" class="w-4 h-4 rounded bg-slate-800 border-slate-700 text-red-500">
+                    <span class="text-[0.65rem] text-slate-400 uppercase font-bold">Crítico</span>
+                </label>
+            </div>
+        </div>
+        <div>
+            <label class="block text-[0.6rem] text-slate-500 uppercase font-black mb-1">Enlace Directo (URL)</label>
+            <input type="url" id="edit-link" placeholder="https://drive.google.com/..." class="w-full bg-slate-800 border border-slate-700 rounded-lg p-3 text-sm focus:border-blue-500 outline-none">
+        </div>
+        <div>
+            <label class="block text-[0.6rem] text-slate-500 uppercase font-black mb-1">Descripción / Notas</label>
+            <textarea id="edit-desc" rows="3" class="w-full bg-slate-800 border border-slate-700 rounded-lg p-3 text-sm outline-none"></textarea>
+        </div>
+        <div class="flex space-x-3 pt-4 border-t border-slate-700">
+            <button id="btn-save-task" class="flex-1 bg-blue-600 hover:bg-blue-500 text-white font-bold py-3 rounded-lg text-sm transition-all shadow-lg shadow-blue-500/20">
+                Guardar Cambios
+            </button>
+            <button id="btn-delete-to-trash" class="bg-red-500/10 hover:bg-red-600 text-red-500 hover:text-white px-5 rounded-lg transition-all hidden flex items-center justify-center">
+                🗑️
+            </button>
+        </div>
+    </div>
+</div>
+
+<script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { getFirestore, collection, doc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    const firebaseConfig = JSON.parse(__firebase_config);
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    const db = getFirestore(app);
+    const appId = typeof __app_id !== 'undefined' ? __app_id : 'pipeline-3d-unir';
+
+    let currentUser = null;
+
+    onAuthStateChanged(auth, (user) => {
+        currentUser = user;
+        if (user) {
+            document.getElementById('user-display').innerText = `Sesión: ${user.uid}`;
+            setupRealtimeSync();
+        } else {
+            initAuth();
+        }
+    });
+
+    const initAuth = async () => {
+        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+            await signInWithCustomToken(auth, __initial_auth_token);
+        } else {
+            await signInAnonymously(auth);
+        }
+    };
+
+    function setupRealtimeSync() {
+        const q = collection(db, 'artifacts', appId, 'public', 'data', 'tasks');
+        onSnapshot(q, (snapshot) => {
+            renderTasks(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })));
+            document.getElementById('loader').classList.add('hidden');
+        }, (err) => console.error(err));
+    }
+
+    function renderTasks(tasks) {
+        ['pre', 'prod', 'post', 'trash'].forEach(phase => {
+            const grid = document.getElementById(`grid-${phase}`);
+            const btn = document.getElementById(`btn-add-${phase}`);
+            grid.innerHTML = ''; 
+            if (btn) grid.appendChild(btn);
+        });
+
+        tasks.forEach(task => {
+            const grid = document.getElementById(`grid-${task.phase}`);
+            if (!grid) return;
+
+            const div = document.createElement('div');
+            const isTrash = task.phase === 'trash';
+            div.className = `node status-${task.status || 'not-started'} ${isTrash ? 'opacity-50 grayscale' : ''}`;
+            div.onclick = () => openEditTaskEditor(task);
+            
+            div.innerHTML = `
+                ${task.isCritical ? '<div class="delivery-indicator">CRÍTICO</div>' : ''}
+                <span class="week-tag">${task.weeks || 'S/F'}</span>
+                <div class="node-title font-bold text-white text-sm mb-1">${task.title}</div>
+                <div class="node-desc text-[0.7rem] text-slate-400 line-clamp-2 mb-2">${task.desc || ''}</div>
+                <div class="responsible-tag">
+                    <span class="flex items-center">
+                        <span class="status-dot dot-${task.status || 'not-started'}"></span> 
+                        <span class="text-[10px] text-slate-400">${task.responsible}</span>
+                    </span>
+                    ${task.link ? `<a href="${task.link}" target="_blank" class="file-link-btn" onclick="event.stopPropagation()">🔗</a>` : ''}
+                </div>
+            `;
+            grid.insertBefore(div, grid.querySelector('.add-task-btn') || null);
+        });
+    }
+
+    document.getElementById('btn-add-pre').onclick = () => openNewTaskEditor('pre');
+    document.getElementById('btn-add-prod').onclick = () => openNewTaskEditor('prod');
+    document.getElementById('btn-add-post').onclick = () => openNewTaskEditor('post');
+    document.getElementById('btn-close-editor').onclick = closeEditor;
+    document.getElementById('btn-save-task').onclick = saveTaskToFirebase;
+    document.getElementById('btn-delete-to-trash').onclick = moveTaskToTrash;
+    
+    document.getElementById('btn-toggle-trash').onclick = () => {
+        const trash = document.getElementById('section-trash');
+        const text = document.getElementById('trash-btn-text');
+        const isHidden = trash.classList.toggle('hidden-section');
+        text.innerText = isHidden ? "Ver Papelera" : "Ocultar Papelera";
+    };
+
+    function openNewTaskEditor(phase) {
+        resetForm();
+        document.getElementById('edit-phase').value = phase;
+        document.getElementById('btn-delete-to-trash').classList.add('hidden');
+        document.getElementById('editor-panel').classList.add('active');
+    }
+
+    function openEditTaskEditor(task) {
+        document.getElementById('edit-id').value = task.id;
+        document.getElementById('edit-phase').value = task.phase;
+        document.getElementById('edit-title').value = task.title;
+        document.getElementById('edit-status').value = task.status || 'not-started';
+        document.getElementById('edit-weeks').value = task.weeks || '';
+        document.getElementById('edit-desc').value = task.desc || '';
+        document.getElementById('edit-link').value = task.link || '';
+        document.getElementById('edit-is-delivery').checked = task.isCritical || false;
+        document.getElementById('edit-responsible-select').value = task.responsible;
+        document.getElementById('btn-delete-to-trash').classList.toggle('hidden', task.phase === 'trash');
+        document.getElementById('editor-panel').classList.add('active');
+    }
+
+    function closeEditor() {
+        document.getElementById('editor-panel').classList.remove('active');
+    }
+
+    async function saveTaskToFirebase() {
+        if (!currentUser) return;
+        const id = document.getElementById('edit-id').value || crypto.randomUUID();
+        const data = {
+            phase: document.getElementById('edit-phase').value,
+            title: document.getElementById('edit-title').value || 'Sin título',
+            status: document.getElementById('edit-status').value,
+            weeks: document.getElementById('edit-weeks').value || '',
+            desc: document.getElementById('edit-desc').value || '',
+            link: document.getElementById('edit-link').value.trim(),
+            responsible: document.getElementById('edit-responsible-select').value,
+            isCritical: document.getElementById('edit-is-delivery').checked,
+            updatedAt: Date.now()
+        };
+        try {
+            await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'tasks', id), data);
+            closeEditor();
+        } catch (e) { console.error("Error guardando:", e); }
+    }
+
+    async function moveTaskToTrash() {
+        const id = document.getElementById('edit-id').value;
+        if (!id || !confirm('¿Mover esta tarea a la papelera?')) return;
+        document.getElementById('edit-phase').value = 'trash';
+        await saveTaskToFirebase();
+    }
+
+    function resetForm() {
+        document.getElementById('edit-id').value = '';
+        document.getElementById('edit-title').value = '';
+        document.getElementById('edit-weeks').value = '';
+        document.getElementById('edit-desc').value = '';
+        document.getElementById('edit-link').value = '';
+        document.getElementById('edit-status').value = 'not-started';
+        document.getElementById('edit-is-delivery').checked = false;
+        document.getElementById('edit-responsible-select').value = "Todo el Grupo";
+    }
+</script>
+</body>
+</html>
